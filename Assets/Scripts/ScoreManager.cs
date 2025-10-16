@@ -1,24 +1,45 @@
-using TMPro;
 using UnityEngine;
+using TMPro;  // pentru textul UI-din stanga
 
 public class ScoreManager : MonoBehaviour
 {
-    public static ScoreManager I { get; private set; }
-    [SerializeField] TMP_Text scoreText;
-    int total;
+    ///variabila globala
+    public static ScoreManager instance;
+
+    //textul din UI unde scriem scorul
+    public TMP_Text scoreText;
+
+    //scorul total actual
+    private int totalScore = 0;
 
     void Awake()
     {
-        if (I != null && I != this) { Destroy(gameObject); return; }
-        I = this;
-        Refresh();
+        // daca exista deja un ScoreManager,il stergem pe cel nou (ca sa fie doar unul)
+        if (instance != null && instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        instance = this;  // setam aceasta instanta ca principala
+        UpdateScoreText();///afisez scorul initial
     }
 
-    public void Add(int amount)
+    // adaug puncte la scor
+    public void AddScore(int points)
     {
-        total += Mathf.Max(0, amount);
-        Refresh();
+        ///sa fim siguri ca nu se adauga valori negative
+        if (points < 0) points = 0;
+        totalScore += points;
+        UpdateScoreText();  // actualizare text
     }
 
-    void Refresh() { if (scoreText) scoreText.text = $"Score: {total}"; }
+    // actualizez textul cu scorul curent
+    private void UpdateScoreText()
+    {
+        if (scoreText != null)
+        {
+            scoreText.text = "Score: " + totalScore;
+        }
+    }
 }

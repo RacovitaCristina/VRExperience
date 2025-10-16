@@ -113,7 +113,8 @@ public class PaintSplatOnWall : MonoBehaviour
                                           .DefaultIfEmpty(0).Max();
             }
 
-            ScoreManager.I?.Add(baseScore + comboBonus);
+           ScoreManager.instance?.AddScore(baseScore + comboBonus);
+
             tracker.ConsumeReleaseFlag();
         }
 

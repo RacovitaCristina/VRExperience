@@ -1,22 +1,39 @@
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 
-[RequireComponent(typeof(XRGrabInteractable)), RequireComponent(typeof(Rigidbody))]
 public class ThrowableTracker : MonoBehaviour
 {
-    XRGrabInteractable grab;
-    public Vector3 releasePos { get; private set; }
-    public bool wasReleased { get; private set; }
+    // componenta care gestioneaza prinderea si eliberarea obiectului
+    private XRGrabInteractable grab;
+
+    // pozitia unde s-a eliberat obiectul
+    public Vector3 releasePos;   // camp normal, vizibil in inspector
+
+    // marcam daca obiectul a fost eliberat
+    public bool wasReleased;     // camp normal, vizibil in inspector
 
     void Awake()
     {
+        // cautam componenta XRGrabInteractable atasata acestui obiect
         grab = GetComponent<XRGrabInteractable>();
-        grab.selectExited.AddListener(_ =>
+
+        // daca am gasit-o, ne bagam la evenimentul de eliberare
+        if (grab != null)
         {
-            releasePos = transform.position;
-            wasReleased = true;
-        });
+            grab.selectExited.AddListener(OnReleased);
+        }
     }
 
-    public void ConsumeReleaseFlag() { wasReleased = false; }
+    // se apeleaza automat cand obiectul este eliberat din mana
+    private void OnReleased(SelectExitEventArgs args)
+    {
+        releasePos = transform.position; // salvam locul unde a fost lasat
+        wasReleased = true;              // marcam ca a fost eliberat
+    }
+
+    // alt cod (ex: PaintSplatOnWall) consuma acest flag dupa ce l-a folosit
+    public void ConsumeReleaseFlag()
+    {
+        wasReleased = false;
+    }
 }
