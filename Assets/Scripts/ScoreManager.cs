@@ -7,12 +7,18 @@ public class ScoreManager : MonoBehaviour
     [SerializeField] TMP_Text scoreText;
     int total;
 
-    void Awake(){ if (I!=null && I!=this){ Destroy(gameObject); return; } I=this; Refresh(); }
+    void Awake()
+    {
+        if (I != null && I != this) { Destroy(gameObject); return; }
+        I = this;
+        Refresh();
+    }
 
-    public void Add(int amount){
+    public void Add(int amount)
+    {
         total += Mathf.Max(0, amount);
         Refresh();
     }
 
-    void Refresh(){ if(scoreText) scoreText.text = $"Score: {total}"; }
+    void Refresh() { if (scoreText) scoreText.text = $"Score: {total}"; }
 }

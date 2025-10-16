@@ -8,10 +8,15 @@ public class ThrowableTracker : MonoBehaviour
     public Vector3 releasePos { get; private set; }
     public bool wasReleased { get; private set; }
 
-    void Awake(){
+    void Awake()
+    {
         grab = GetComponent<XRGrabInteractable>();
-        grab.selectExited.AddListener(_=>{ releasePos = transform.position; wasReleased = true; });
+        grab.selectExited.AddListener(_ =>
+        {
+            releasePos = transform.position;
+            wasReleased = true;
+        });
     }
 
-    public void ConsumeReleaseFlag(){ wasReleased = false; }
+    public void ConsumeReleaseFlag() { wasReleased = false; }
 }
