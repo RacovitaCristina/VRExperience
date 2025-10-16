@@ -8,19 +8,26 @@ public class PaintSplatOnWall : MonoBehaviour
 {
     [Header("Refs")]
     public string wallTag = "Wall";
-    public Transform wall;               // opțional, dacă vrei distanța față de centrul peretelui
-    public GameObject splatPrefab;       // Quad + SplatInfo + material colorabil
-    public ThrowableTracker tracker;     // reține poziția la release
+    public Transform wall;
+    public GameObject splatPrefab;
+    public ThrowableTracker tracker;
 
     [Header("Scoring")]
-    public int pointsPerMeter = 10;      // bază: distanță * factor
-    public float overlapRadius = 0.18f;  // pentru căutare pete în jurul impactului
-    public int comboBaseBonus = 10;      // bonus pentru o combinație validă
-    public bool countAllCombos = false;  // true = adună toate bonusurile; false = doar maximul
+    public int pointsPerMeter = 10;
+    public float overlapRadius = 0.18f;
+    public int comboBaseBonus = 10;
+    public bool countAllCombos = false;
 
     [Header("Respawn")]
     public Transform respawnPoint;
     public float respawnDelay = 0.1f;
+
+    // --- LAYERING: ultimele peste primele ---
+    // fiecare splat nou -> queue mai mare + offset mai mare
+    static int   sQueue = 3100;           // ≥ Transparent (3000)
+    static float sOffsetStep = 0.0015f;   // pas de distanțare între splaturi
+    static int   sCount = 0;              // număr splaturi create
+    const int    QUEUE_MIN = 3100, QUEUE_MAX = 3490;
 
     Renderer ballRenderer;
     Rigidbody rb;
@@ -36,48 +43,60 @@ public class PaintSplatOnWall : MonoBehaviour
     {
         if (!col.collider || !col.collider.CompareTag(wallTag) || !splatPrefab) return;
 
-        // punct și normală de impact
         var contact = col.GetContact(0);
         Vector3 hitPt = contact.point;
         Vector3 hitN  = contact.normal;
 
-        // instanțiem splat (mic offset anti z-fighting)
+        // instanțiem splat
         var splat = Instantiate(
             splatPrefab,
-            hitPt + hitN * 0.005f,
+            hitPt, // poziția finală o setăm mai jos, după layering
             Quaternion.LookRotation(-hitN, Vector3.up)
         );
         splat.transform.SetParent(col.transform, true);
 
-        // look random ușor
+        // mărime & rotire ușoară
         float randScale = Random.Range(0.18f, 0.28f);
         splat.transform.localScale = Vector3.one * randScale;
         splat.transform.Rotate(0, 0, Random.Range(0f, 360f));
 
-        // asigurăm desenarea deasupra peretelui
-        var rend = splat.GetComponent<Renderer>();
-        if (rend) rend.material.renderQueue = 3100;
+        // === LAYERING: pune splat-ul "deasupra" celor vechi ===
+        float layerOffset = (1 + (sCount % 200)) * sOffsetStep;  // crește treptat; reset safe după 200
+        Vector3 finalPos = hitPt + hitN * (0.0035f + layerOffset); // 0.0035 anti z-fight + stratul curent
+        splat.transform.position = finalPos;
 
-        // culoarea mingii -> culoarea petei
+        var rend = splat.GetComponent<Renderer>();
+        if (rend)
+        {
+            // crește renderQueue (ultimul randat = deasupra la transparențe)
+            sQueue = (sQueue < QUEUE_MAX) ? sQueue + 1 : QUEUE_MIN;
+            var m = rend.material; // instanță
+            m.renderQueue = sQueue;
+
+            // Ajută dacă materialul e transparent (URP/HDRP sau Standard):
+            if (m.HasProperty("_ZWrite"))  m.SetFloat("_ZWrite", 0f); // nu mai scrie în depth → evită tăierea reciprocă
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f); // URP: 1=Transparent
+        }
+        sCount++;
+
+        // === Culoare din minge ===
         Color c = Color.white;
         if (ballRenderer)
         {
-            var m = ballRenderer.material;
-            if      (m.HasProperty("_BaseColor")) c = m.GetColor("_BaseColor");
-            else if (m.HasProperty("_Color"))     c = m.GetColor("_Color");
-            else                                  c = m.color;
+            var mBall = ballRenderer.material;
+            if      (mBall.HasProperty("_BaseColor")) c = mBall.GetColor("_BaseColor");
+            else if (mBall.HasProperty("_Color"))     c = mBall.GetColor("_Color");
+            else                                      c = mBall.color;
         }
         var si = splat.GetComponent<SplatInfo>();
         if (si) si.SetColor(c);
 
-        // === SCOR: distanță + bonus combinații de culori ===
+        // === Scor: distanță + combinații culori ===
         if (tracker && tracker.wasReleased)
         {
-            // distanță reală: de la release la punctul de impact (nu centrul peretelui)
             float dist = Vector3.Distance(tracker.releasePos, hitPt);
             int baseScore = Mathf.RoundToInt(dist * pointsPerMeter);
 
-            // căutăm vecinii (alte splaturi) în jurul impactului
             var neighbors = FindObjectsOfType<SplatInfo>()
                 .Where(s => s && s.gameObject != splat &&
                             (s.transform.position - hitPt).sqrMagnitude <= overlapRadius * overlapRadius)
@@ -88,24 +107,16 @@ public class PaintSplatOnWall : MonoBehaviour
             if (neighbors.Count > 0)
             {
                 if (countAllCombos)
-                {
-                    foreach (var other in neighbors)
-                        comboBonus += ScoreColorMix(c, other, comboBaseBonus);
-                }
+                    foreach (var other in neighbors) comboBonus += ScoreColorMix(c, other, comboBaseBonus);
                 else
-                {
-                    comboBonus = neighbors
-                        .Select(other => ScoreColorMix(c, other, comboBaseBonus))
-                        .DefaultIfEmpty(0)
-                        .Max();
-                }
+                    comboBonus = neighbors.Select(other => ScoreColorMix(c, other, comboBaseBonus))
+                                          .DefaultIfEmpty(0).Max();
             }
 
             ScoreManager.I?.Add(baseScore + comboBonus);
             tracker.ConsumeReleaseFlag();
         }
 
-        // respawn minge
         StartCoroutine(RespawnBall());
     }
 
@@ -133,46 +144,32 @@ public class PaintSplatOnWall : MonoBehaviour
         if (r)   r.enabled = true;
     }
 
-    // --------- Helper-e pentru bonusul de culori ---------
-
-    // întoarce un bonus (0 dacă nu e combinație relevantă)
+    // --------- Bonus culori ---------
     int ScoreColorMix(Color a, Color b, int baseBonus)
     {
         if (!ToPrimaryOrSecondary(a, out var ha)) return 0;
         if (!ToPrimaryOrSecondary(b, out var hb)) return 0;
-
-        // identice -> fără bonus
         if (Mathf.Abs(Mathf.DeltaAngle(ha, hb)) < 15f) return 0;
 
-        // R≈0, G≈120, B≈240 (pe cercul de nuanțe)
         bool rg = (CloseHue(ha, 0f)   && CloseHue(hb, 120f)) || (CloseHue(hb, 0f)   && CloseHue(ha, 120f));
         bool gb = (CloseHue(ha, 120f) && CloseHue(hb, 240f)) || (CloseHue(hb, 120f) && CloseHue(ha, 240f));
         bool br = (CloseHue(ha, 240f) && CloseHue(hb,   0f)) || (CloseHue(hb, 240f) && CloseHue(ha,   0f));
+        if (rg || gb || br) return baseBonus;
 
-        if (rg || gb || br) return baseBonus; // combinații „primare” -> „secundare”
-
-        // opțional: bonus mic pentru culori complementare (aprox. opuse)
         float sep = Mathf.Abs(Mathf.DeltaAngle(ha, hb));
         if (sep > 140f) return Mathf.RoundToInt(baseBonus * 0.5f);
-
         return 0;
     }
 
-    // mapează culoarea pe una dintre direcțiile R,Y,G,C,B,M (din 60° în 60°)
     bool ToPrimaryOrSecondary(Color c, out float snappedHue)
     {
         Color.RGBToHSV(c, out float h, out float s, out float v);
-        // ignorăm culori foarte desaturate/întunecate
         if (s < 0.35f || v < 0.2f) { snappedHue = 0f; return false; }
 
         float hueDeg = h * 360f;
-        float[] anchors = { 0f, 60f, 120f, 180f, 240f, 300f }; // R, Y, G, C, B, M
-        float best = anchors
-            .OrderBy(a => Mathf.Abs(Mathf.DeltaAngle(hueDeg, a)))
-            .First();
-
-        snappedHue = best;
-        return true;
+        float[] anchors = { 0f, 60f, 120f, 180f, 240f, 300f };
+        float best = anchors.OrderBy(a => Mathf.Abs(Mathf.DeltaAngle(hueDeg, a))).First();
+        snappedHue = best; return true;
     }
 
     bool CloseHue(float h, float target, float tol = 25f)
