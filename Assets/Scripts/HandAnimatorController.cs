@@ -1,26 +1,35 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.XR.Interaction.Toolkit;
 
-public class HandAnimatorController : MonoBehaviour
+public class HandAnimationController : MonoBehaviour
 {
-    public Animator animator;
+    public Animator handAnimator;
     public InputActionProperty gripAction;
-
-    void OnEnable()
-    {
-        if (gripAction.action != null && !gripAction.action.enabled)
-            gripAction.action.Enable();
-    }
-
-    void OnDisable()
-    {
-        if (gripAction.action != null && gripAction.action.enabled)
-            gripAction.action.Disable();
-    }
+    public XRRayInteractor rayInteractor;
+    public float gripThreshold = 0.5f;
 
     void Update()
     {
+        if (handAnimator == null)
+            return;
+
+       
         float gripValue = gripAction.action != null ? gripAction.action.ReadValue<float>() : 0f;
-        animator.SetFloat("Grip", gripValue); // Parametrul din Animator TREBUIE să fie "Grip"
+        bool isGrabbing = gripValue > gripThreshold;
+
+        
+        bool isRayValid = false;
+        if (rayInteractor != null && rayInteractor.TryGetHitInfo(out Vector3 _, out Vector3 _, out int _, out bool isValidTarget))
+        {
+            isRayValid = isValidTarget;
+        }
+
+        
+        bool isTriggering = !isGrabbing && isRayValid;
+
+       
+        handAnimator.SetBool("IsGrabber", isGrabbing);
+        handAnimator.SetBool("IsTrigger", isTriggering);
     }
 }
